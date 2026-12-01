@@ -18,9 +18,12 @@ public partial class MainForm : Form
         scene.Changed += Scene_Changed;
         polyhedronCombo.SelectedIndex = (int)PolyhedronKind.Tetrahedron;
 
+        controlsPanel.Controls.Add(new Lab6.Revolution.RevolutionPanel(scene, ClearPolyhedronSelection));
         controlsPanel.Controls.Add(new Lab6.Transformations.AffineTransformPanel(scene));
         controlsPanel.Controls.Add(new Lab6.Advanced.AdvancedTransformPanel(scene));
     }
+
+    private void ClearPolyhedronSelection() => polyhedronCombo.SelectedIndex = -1;
 
     private void Scene_Changed(object sender, EventArgs e)
     {

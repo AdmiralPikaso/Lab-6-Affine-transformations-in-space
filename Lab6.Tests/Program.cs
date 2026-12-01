@@ -1,4 +1,6 @@
+using System.Drawing;
 using System.Text;
+using System.Windows.Forms;
 using Lab6.Geometry;
 using Lab6.IO;
 using Lab6.Transformations;
@@ -57,6 +59,49 @@ void AssertSameModel(Polyhedron expected, Polyhedron actual)
     for (int i = 0; i < expected.Faces.Count; i++)
         Assert(expected.Faces[i].Indices.SequenceEqual(actual.Faces[i].Indices),
             $"грань {i}: индексы не совпали");
+}
+
+IEnumerable<Button> FindButtons(Control parent)
+{
+    foreach (Control child in parent.Controls)
+    {
+        if (child is Button button)
+            yield return button;
+        foreach (Button nested in FindButtons(child))
+            yield return nested;
+    }
+}
+
+bool IsClosedSurface(Polyhedron p)
+{
+    var counts = new Dictionary<(int, int), int>();
+    foreach (Face face in p.Faces)
+    {
+        for (int k = 0; k < face.Count; k++)
+        {
+            int a = face.Indices[k];
+            int b = face.Indices[(k + 1) % face.Count];
+            var key = a < b ? (a, b) : (b, a);
+            counts[key] = counts.GetValueOrDefault(key) + 1;
+        }
+    }
+    return counts.Count > 0 && counts.Values.All(count => count == 2);
+}
+
+double SignedVolume(Polyhedron p)
+{
+    double volume6 = 0;
+    foreach (Face face in p.Faces)
+    {
+        Point3D a = p.Vertices[face.Indices[0]];
+        for (int k = 1; k < face.Count - 1; k++)
+        {
+            Point3D b = p.Vertices[face.Indices[k]];
+            Point3D c = p.Vertices[face.Indices[k + 1]];
+            volume6 += Point3D.Dot(a, Point3D.Cross(b, c));
+        }
+    }
+    return volume6 / 6.0;
 }
 
 foreach (PolyhedronKind kind in Enum.GetValues<PolyhedronKind>())
@@ -137,6 +182,206 @@ ExpectFormatError("индекс вне диапазона", "v 0 0 0\nv 1 0 0\nv
 ExpectFormatError("нулевой индекс", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 0 1 2\n");
 ExpectFormatError("некорректная координата", "v 0 0 abc\nf 1 1 1\n");
 ExpectFormatError("у вершины 2 координаты", "v 0 1\nf 1 1 1\n");
+
+Run("Фигура вращения: цилиндр вокруг Z", () =>
+{
+    var profile = new[] { new Point3D(1, 0, -1), new Point3D(1, 0, 1) };
+    Polyhedron p = RevolutionBuilder.Build("cylinder", profile, CoordinateAxis.Z, 12);
+    Assert(p.Vertices.Count == 24, $"вершин {p.Vertices.Count}, ожидали 24");
+    Assert(p.Faces.Count == 14, $"граней {p.Faces.Count}, ожидали 14 (12 боковых + 2 торца)");
+    Assert(IsClosedSurface(p), "цилиндр должен быть замкнут");
+    Assert(SignedVolume(p) > 0, "грани должны быть ориентированы наружу");
+    Assert(p.Vertices.All(v => Math.Abs(Math.Sqrt(v.X * v.X + v.Y * v.Y) - 1) < 1e-9),
+        "все вершины должны лежать на радиусе 1");
+    Assert(Math.Abs(p.Vertices.Min(v => v.Z) + 1) < 1e-9 && Math.Abs(p.Vertices.Max(v => v.Z) - 1) < 1e-9,
+        "высота цилиндра должна быть от -1 до 1");
+});
+
+Run("Фигура вращения: конус с вершиной на оси", () =>
+{
+    var profile = new[] { new Point3D(1, 0, -1), new Point3D(0, 0, 1) };
+    Polyhedron p = RevolutionBuilder.Build("cone", profile, CoordinateAxis.Z, 12);
+    Assert(p.Vertices.Count == 13, $"вершин {p.Vertices.Count}, ожидали 13 (12 кольца + вершина)");
+    Assert(p.Faces.Count == 13, $"граней {p.Faces.Count}, ожидали 13 (12 боковых + основание)");
+    Assert(IsClosedSurface(p), "конус должен быть замкнут");
+    Assert(SignedVolume(p) > 0, "грани должны быть ориентированы наружу");
+});
+
+Run("Фигура вращения: сфера (оба конца на оси)", () =>
+{
+    const int steps = 16;
+    var profile = new Point3D[steps + 1];
+    for (int i = 0; i <= steps; i++)
+    {
+        double t = -Math.PI / 2 + Math.PI * i / steps;
+        double x = i == 0 || i == steps ? 0 : Math.Cos(t);
+        double z = i == 0 ? -1 : i == steps ? 1 : Math.Sin(t);
+        profile[i] = new Point3D(x, 0, z);
+    }
+
+    Polyhedron p = RevolutionBuilder.Build("sphere", profile, CoordinateAxis.Z, 16);
+    Assert(p.Vertices.Count == 15 * 16 + 2, $"вершин {p.Vertices.Count}, ожидали {15 * 16 + 2}");
+    Assert(IsClosedSurface(p), "сфера должна быть замкнута");
+    Assert(SignedVolume(p) > 0, "грани должны быть ориентированы наружу");
+    Assert(Math.Abs(p.Vertices.Max(v => v.Length) - 1) < 1e-9, "радиус сферы должен быть 1");
+});
+
+Run("Фигура вращения: тор (замкнутая образующая)", () =>
+{
+    const int profileSteps = 24;
+    const int segments = 24;
+    var profile = new Point3D[profileSteps + 1];
+    for (int i = 0; i <= profileSteps; i++)
+    {
+        double t = 2 * Math.PI * i / profileSteps;
+        profile[i] = new Point3D(1 + 0.35 * Math.Cos(t), 0, 0.35 * Math.Sin(t));
+    }
+
+    Polyhedron p = RevolutionBuilder.Build("torus", profile, CoordinateAxis.Z, segments);
+    Assert(p.Vertices.Count == profileSteps * segments,
+        $"вершин {p.Vertices.Count}, ожидали {profileSteps * segments}");
+    Assert(p.Faces.Count == profileSteps * segments,
+        $"граней {p.Faces.Count}, ожидали {profileSteps * segments}");
+    Assert(IsClosedSurface(p), "тор должен быть замкнут");
+    Assert(SignedVolume(p) > 0, "грани тора должны быть ориентированы наружу");
+});
+
+Run("Фигура вращения: обратный порядок точек сохраняет внешнюю ориентацию", () =>
+{
+    var forward = new[] { new Point3D(1, 0, -1), new Point3D(1, 0, 1) };
+    var backward = new[] { new Point3D(1, 0, 1), new Point3D(1, 0, -1) };
+    Polyhedron a = RevolutionBuilder.Build("forward", forward, CoordinateAxis.Z, 12);
+    Polyhedron b = RevolutionBuilder.Build("backward", backward, CoordinateAxis.Z, 12);
+    Assert(SignedVolume(a) > 0 && SignedVolume(b) > 0,
+        "оба варианта должны быть ориентированы наружу");
+});
+
+Run("Фигура вращения вокруг оси X", () =>
+{
+    var profile = new[] { new Point3D(-1, 1, 0), new Point3D(1, 1, 0) };
+    Polyhedron p = RevolutionBuilder.Build("axis-x", profile, CoordinateAxis.X, 12);
+    Assert(IsClosedSurface(p), "тело должно быть замкнуто");
+    Assert(SignedVolume(p) > 0, "грани должны быть ориентированы наружу");
+    Assert(p.Vertices.All(v => Math.Abs(Math.Sqrt(v.Y * v.Y + v.Z * v.Z) - 1) < 1e-9),
+        "все вершины должны лежать на радиусе 1 от оси X");
+});
+
+Run("Фигура вращения: сохранение и загрузка OBJ", () =>
+{
+    var profile = new[]
+    {
+        new Point3D(1, 0, -1),
+        new Point3D(0.5, 0, 0),
+        new Point3D(1, 0, 1),
+    };
+    Polyhedron original = RevolutionBuilder.Build("rev", profile, CoordinateAxis.Z, 10);
+    Polyhedron loaded = ObjLoader.Parse(ObjSaver.Write(original), "ignored");
+    AssertSameModel(original, loaded);
+});
+
+Run("Фигура вращения: аффинное преобразование", () =>
+{
+    var profile = new[] { new Point3D(1, 0, -1), new Point3D(1, 0, 1) };
+    Polyhedron p = RevolutionBuilder.Build("rev", profile, CoordinateAxis.Z, 12);
+    p.Apply(AffineTransformations.Translation(2, 3, 4));
+    Point3D center = p.Center();
+    Assert(Math.Abs(center.X - 2) < 1e-9 && Math.Abs(center.Y - 3) < 1e-9 && Math.Abs(center.Z - 4) < 1e-9,
+        $"центр после смещения: {center}, ожидали (2; 3; 4)");
+});
+
+Run("Фигура вращения: слишком мало разбиений", () =>
+{
+    try
+    {
+        RevolutionBuilder.Build("bad",
+            new[] { new Point3D(1, 0, 0), new Point3D(0, 0, 1) },
+            CoordinateAxis.Z, 2);
+    }
+    catch (ArgumentOutOfRangeException)
+    {
+        return;
+    }
+    throw new Exception("ожидали ArgumentOutOfRangeException");
+});
+
+Run("Фигура вращения: образующая целиком на оси", () =>
+{
+    try
+    {
+        RevolutionBuilder.Build("bad",
+            new[] { new Point3D(0, 0, -1), new Point3D(0, 0, 1) },
+            CoordinateAxis.Z, 12);
+    }
+    catch (ArgumentException)
+    {
+        return;
+    }
+    throw new Exception("ожидали ArgumentException");
+});
+
+Run("UI: панель вращения строит модель по кнопке", () =>
+{
+    Exception error = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            using var form = new Form { ClientSize = new Size(300, 600) };
+            var scene = new Lab6.Scene();
+            var panel = new Lab6.Revolution.RevolutionPanel(scene) { Dock = DockStyle.Fill };
+            form.Controls.Add(panel);
+            form.Show();
+            Application.DoEvents();
+
+            Button build = FindButtons(panel)
+                .First(b => b.Text == "Построить фигуру вращения");
+            build.PerformClick();
+            Application.DoEvents();
+
+            Assert(scene.Model.Name.StartsWith("Фигура вращения"),
+                $"имя модели: \"{scene.Model.Name}\"");
+            Assert(scene.Model.Vertices.Count == 48,
+                $"вершин {scene.Model.Vertices.Count}, ожидали 48 (2 кольца × 24)");
+            Assert(scene.Model.Faces.Count == 26,
+                $"граней {scene.Model.Faces.Count}, ожидали 26 (24 боковых + 2 торца)");
+
+            form.Close();
+        }
+        catch (Exception ex)
+        {
+            error = ex;
+        }
+    });
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+
+    if (error != null)
+        throw error;
+});
+
+Run("UI: главная форма создаётся вместе с панелью вращения", () =>
+{
+    Exception error = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            using var form = new Lab6.MainForm();
+            form.CreateControl();
+        }
+        catch (Exception ex)
+        {
+            error = ex;
+        }
+    });
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+
+    if (error != null)
+        throw error;
+});
 
 Console.WriteLine();
 Console.WriteLine($"Итого: {passed} пройдено, {failed} провалено");
