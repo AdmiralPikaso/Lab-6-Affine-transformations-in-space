@@ -30,6 +30,9 @@ namespace Lab6
         {
             this.controlsPanel = new System.Windows.Forms.FlowLayoutPanel();
             this.polyhedronGroup = new System.Windows.Forms.GroupBox();
+            this.fileGroup = new System.Windows.Forms.GroupBox();
+            this.openButton = new System.Windows.Forms.Button();
+            this.saveButton = new System.Windows.Forms.Button();
             this.polyhedronLabel = new System.Windows.Forms.Label();
             this.polyhedronCombo = new System.Windows.Forms.ComboBox();
             this.resetButton = new System.Windows.Forms.Button();
@@ -39,6 +42,7 @@ namespace Lab6
             this.canvas = new System.Windows.Forms.PictureBox();
             this.controlsPanel.SuspendLayout();
             this.polyhedronGroup.SuspendLayout();
+            this.fileGroup.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.canvas)).BeginInit();
             this.SuspendLayout();
             //
@@ -46,6 +50,7 @@ namespace Lab6
             //
             this.controlsPanel.AutoScroll = true;
             this.controlsPanel.Controls.Add(this.polyhedronGroup);
+            this.controlsPanel.Controls.Add(this.fileGroup);
             this.controlsPanel.Dock = System.Windows.Forms.DockStyle.Left;
             this.controlsPanel.FlowDirection = System.Windows.Forms.FlowDirection.TopDown;
             this.controlsPanel.Location = new System.Drawing.Point(0, 0);
@@ -69,6 +74,37 @@ namespace Lab6
             this.polyhedronGroup.TabIndex = 0;
             this.polyhedronGroup.TabStop = false;
             this.polyhedronGroup.Text = "Многогранник";
+            //
+            // fileGroup
+            //
+            this.fileGroup.Controls.Add(this.openButton);
+            this.fileGroup.Controls.Add(this.saveButton);
+            this.fileGroup.Location = new System.Drawing.Point(9, 187);
+            this.fileGroup.Name = "fileGroup";
+            this.fileGroup.Size = new System.Drawing.Size(270, 62);
+            this.fileGroup.TabIndex = 1;
+            this.fileGroup.TabStop = false;
+            this.fileGroup.Text = "Файл (Wavefront OBJ)";
+            //
+            // openButton
+            //
+            this.openButton.Location = new System.Drawing.Point(10, 24);
+            this.openButton.Name = "openButton";
+            this.openButton.Size = new System.Drawing.Size(120, 27);
+            this.openButton.TabIndex = 0;
+            this.openButton.Text = "Открыть OBJ…";
+            this.openButton.UseVisualStyleBackColor = true;
+            this.openButton.Click += new System.EventHandler(this.openButton_Click);
+            //
+            // saveButton
+            //
+            this.saveButton.Location = new System.Drawing.Point(140, 24);
+            this.saveButton.Name = "saveButton";
+            this.saveButton.Size = new System.Drawing.Size(120, 27);
+            this.saveButton.TabIndex = 1;
+            this.saveButton.Text = "Сохранить OBJ…";
+            this.saveButton.UseVisualStyleBackColor = true;
+            this.saveButton.Click += new System.EventHandler(this.saveButton_Click);
             //
             // polyhedronLabel
             //
@@ -161,6 +197,7 @@ namespace Lab6
             this.controlsPanel.ResumeLayout(false);
             this.polyhedronGroup.ResumeLayout(false);
             this.polyhedronGroup.PerformLayout();
+            this.fileGroup.ResumeLayout(false);
             ((System.ComponentModel.ISupportInitialize)(this.canvas)).EndInit();
             this.ResumeLayout(false);
         }
@@ -169,6 +206,9 @@ namespace Lab6
 
         private System.Windows.Forms.FlowLayoutPanel controlsPanel;
         private System.Windows.Forms.GroupBox polyhedronGroup;
+        private System.Windows.Forms.GroupBox fileGroup;
+        private System.Windows.Forms.Button openButton;
+        private System.Windows.Forms.Button saveButton;
         private System.Windows.Forms.Label polyhedronLabel;
         private System.Windows.Forms.ComboBox polyhedronCombo;
         private System.Windows.Forms.Button resetButton;
