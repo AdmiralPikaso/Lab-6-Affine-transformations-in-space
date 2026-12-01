@@ -1,4 +1,5 @@
 using Lab6.Geometry;
+using Lab6.IO;
 using Lab6.Rendering;
 
 namespace Lab6;
@@ -36,6 +37,50 @@ public partial class MainForm : Form
     }
 
     private void resetButton_Click(object sender, EventArgs e) => scene.Reset();
+
+    private void openButton_Click(object sender, EventArgs e)
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = "Открыть модель",
+            Filter = "Wavefront OBJ (*.obj)|*.obj|Все файлы (*.*)|*.*",
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        try
+        {
+            scene.SetModel(ObjLoader.Load(dialog.FileName));
+            polyhedronCombo.SelectedIndex = -1;
+        }
+        catch (Exception ex) when (ex is FormatException or IOException or ArgumentException)
+        {
+            MessageBox.Show(this, ex.Message, "Не удалось открыть OBJ",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void saveButton_Click(object sender, EventArgs e)
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Title = "Сохранить модель",
+            Filter = "Wavefront OBJ (*.obj)|*.obj",
+            FileName = scene.Model.Name + ".obj",
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+            return;
+
+        try
+        {
+            ObjSaver.Save(scene.Model, dialog.FileName);
+        }
+        catch (IOException ex)
+        {
+            MessageBox.Show(this, ex.Message, "Не удалось сохранить OBJ",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
 
     private void axesCheckBox_CheckedChanged(object sender, EventArgs e) => scene.ShowAxes = axesCheckBox.Checked;
 
