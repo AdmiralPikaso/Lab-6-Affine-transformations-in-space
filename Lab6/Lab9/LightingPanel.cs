@@ -4,18 +4,13 @@ using Lab6.Rendering;
 
 namespace Lab6.Lab9;
 
-/// <summary>
-/// Человек 1, пункт 1: источник света, цвет объекта, нормали вершин.
-/// Панель включает базовое (плоское) освещение, чтобы результат
-/// инфраструктуры был виден до реализации моделей Гуро и Фонга.
-/// </summary>
 public sealed class LightingPanel : UserControl
 {
     private readonly Scene scene;
 
     private readonly CheckBox modeCheck = new CheckBox
     {
-        Text = "Включить освещение (плоское)",
+        Text = "Включить освещение",
         AutoSize = false,
     };
     private readonly NumericUpDown lightX = Number(2.5m);
@@ -28,6 +23,8 @@ public sealed class LightingPanel : UserControl
     };
     private readonly Button colorButton = new Button();
     private readonly Label lightLabel = new Label();
+    private readonly ComboBox shadingChoice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+    private static readonly RenderMode[] ShadingModes = { RenderMode.Lighting, RenderMode.Gouraud, RenderMode.PhongToon };
 
     private bool syncing;
 
@@ -74,16 +71,16 @@ public sealed class LightingPanel : UserControl
         lightLabel.ForeColor = SystemColors.GrayText;
         group.Controls.Add(lightLabel);
 
-        var hint = new Label
+        AddLabel(group, "Затенение", 10, 244);
+        shadingChoice.Items.AddRange(ShadingModes.Select(mode => mode.DisplayName()).ToArray());
+        shadingChoice.SelectedIndex = 0;
+        shadingChoice.SetBounds(10, 265, 243, 25);
+        group.Controls.Add(shadingChoice);
+        shadingChoice.SelectedIndexChanged += (_, _) =>
         {
-            Text = "Нормали вершин усреднены по смежным граням. " +
-                   "Плоская подсветка — база пункта 1; затенение Гуро и Фонга " +
-                   "реализуется отдельно (пункты 1.1 и 1.2).",
-            Bounds = new Rectangle(10, 240, 243, 56),
-            Font = new Font("Segoe UI", 8.2f),
-            ForeColor = SystemColors.GrayText,
+            if (!syncing)
+                scene.RenderMode = ShadingModes[shadingChoice.SelectedIndex];
         };
-        group.Controls.Add(hint);
 
         var resetButton = new Button
         {
@@ -97,7 +94,7 @@ public sealed class LightingPanel : UserControl
         {
             if (syncing)
                 return;
-            scene.RenderMode = modeCheck.Checked ? RenderMode.Lighting : RenderMode.Wireframe;
+            scene.RenderMode = modeCheck.Checked ? ShadingModes[shadingChoice.SelectedIndex] : RenderMode.Wireframe;
         };
 
         vertexNormalsCheck.CheckedChanged += (_, _) =>
@@ -116,7 +113,10 @@ public sealed class LightingPanel : UserControl
     private void SyncFromScene()
     {
         syncing = true;
-        modeCheck.Checked = scene.RenderMode == RenderMode.Lighting;
+        int index = Array.IndexOf(ShadingModes, scene.RenderMode);
+        modeCheck.Checked = index >= 0;
+        if (index >= 0)
+            shadingChoice.SelectedIndex = index;
         vertexNormalsCheck.Checked = scene.ShowVertexNormals;
 
         if (!AnyInputFocused())

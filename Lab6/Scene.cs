@@ -17,6 +17,17 @@ public class Scene
     private Point3D lightPosition = new Point3D(2.5, 3.0, 4.0);
     private Color objectColor = Color.FromArgb(72, 128, 200);
     private bool showVertexNormals;
+    private bool zBufferDemo;
+
+    public bool ZBufferDemo
+    {
+        get => zBufferDemo;
+        set
+        {
+            zBufferDemo = value;
+            OnChanged();
+        }
+    }
 
   
     public Polyhedron Model { get; private set; }

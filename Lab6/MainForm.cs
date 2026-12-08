@@ -23,6 +23,7 @@ public partial class MainForm : Form
         controlsPanel.Controls.Add(new Lab6.Transformations.AffineTransformPanel(scene));
         controlsPanel.Controls.Add(new Lab6.Advanced.AdvancedTransformPanel(scene));
         controlsPanel.Controls.Add(new Lab6.Lab8.CullingPanel(scene));
+        controlsPanel.Controls.Add(new Lab6.Lab8.ZBufferPanel(scene));
         controlsPanel.Controls.Add(new Lab6.Lab9.LightingPanel(scene));
     }
 

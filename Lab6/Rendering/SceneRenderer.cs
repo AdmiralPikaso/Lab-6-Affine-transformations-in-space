@@ -52,7 +52,13 @@ public static class SceneRenderer
                 DrawWithFaceCulling(g, area, scene);
                 break;
             case RenderMode.Lighting:
+            case RenderMode.Gouraud:
+            case RenderMode.PhongToon:
                 DrawWithLighting(g, area, scene);
+                break;
+            case RenderMode.ZBuffer:
+                using (Bitmap image = ZBuffer.Render(scene.Model, area.Width, area.Height, scene.ZBufferDemo))
+                    g.DrawImageUnscaled(image, area.Location);
                 break;
             default:
                 DrawWireframe(g, area, scene);
@@ -64,6 +70,8 @@ public static class SceneRenderer
         string mode = scene.RenderMode == RenderMode.Wireframe
             ? scene.Projection.Name
             : $"{scene.RenderMode.DisplayName()}  •  {scene.Projection.Name}";
+        if (scene.RenderMode == RenderMode.ZBuffer)
+            mode = "Z-буфер  •  Фиксированная параллельная проекция";
         g.DrawString($"{scene.Model.Name}  •  {mode}", font, brush, area.Left + 8, area.Bottom - 24);
     }
 
@@ -197,6 +205,21 @@ public static class SceneRenderer
             if (Math.Abs(x) > MaxScreenCoordinate || Math.Abs(y) > MaxScreenCoordinate)
                 return null;
             return new PointF(x, y);
+        }
+
+        if (scene.RenderMode is RenderMode.Gouraud or RenderMode.PhongToon)
+        {
+            using Bitmap image = SmoothShading.Render(scene, area.Width, area.Height);
+            g.DrawImageUnscaled(image, area.Location);
+            DrawLightSource(g, scene, ToScreen);
+            if (scene.ShowVertexNormals)
+                DrawVertexNormals(g, scene, ToScreen);
+            if (scene.ShowAxes)
+            {
+                DrawAxisLines(g, ToScreen, scale);
+                DrawAxisLabels(g, ToScreen, scale);
+            }
+            return;
         }
 
         if (scene.ShowAxes)
