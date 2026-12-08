@@ -4,6 +4,7 @@ using System.Windows.Forms;
 using Lab6.Geometry;
 using Lab6.IO;
 using Lab6.Lab8;
+using Lab6.Lab9;
 using Lab6.Rendering;
 using Lab6.Transformations;
 
@@ -352,6 +353,111 @@ Run("Лаб.8: отсечение нелицевых граней (перспе�
     int front = cube.Faces.Count(face =>
         FaceCulling.IsFrontFacingFromPoint(face, cube.Vertices, center, eye));
     Assert(front == 1, $"из точки (0;0;5) у куба видна 1 грань, получили {front}");
+});
+
+Run("Лаб.9: нормали вершин куба направлены наружу", () =>
+{
+    Polyhedron cube = PolyhedronFactory.Hexahedron();
+    Point3D center = cube.Center();
+    Point3D[] normals = VertexNormals.Compute(cube);
+
+    Assert(normals.Length == cube.Vertices.Count,
+        $"нормалей {normals.Length}, ожидали {cube.Vertices.Count}");
+    for (int i = 0; i < normals.Length; i++)
+    {
+        Assert(Math.Abs(normals[i].Length - 1) < 1e-9,
+            $"нормаль вершины {i} не нормирована: {normals[i]}");
+        Point3D outward = (cube.Vertices[i] - center).Normalized();
+        Assert(Point3D.Dot(normals[i], outward) > 0.9,
+            $"нормаль вершины {i} не смотрит наружу: {normals[i]} против {outward}");
+    }
+});
+
+Run("Лаб.9: освещение зависит от положения источника", () =>
+{
+    Color color = Color.FromArgb(150, 150, 150);
+    Point3D normal = new Point3D(0, 0, 1);
+    Point3D point = new Point3D(0, 0, 0);
+
+    Color front = FlatLighting.Shade(color, normal, point, new Point3D(0, 0, 5));
+    Color behind = FlatLighting.Shade(color, normal, point, new Point3D(0, 0, -5));
+
+    Assert(front.R > behind.R + 50,
+        $"грань к свету должна быть ярче: front={front.R}, behind={behind.R}");
+    Assert(Math.Abs(behind.R - 150 * FlatLighting.Ambient) <= 1,
+        $"грань от света должна быть только с ambient, получили {behind.R}");
+});
+
+Run("Лаб.9: цвет объекта влияет на освещение", () =>
+{
+    Point3D normal = new Point3D(0, 0, 1);
+    Point3D point = new Point3D(0, 0, 0);
+    Point3D light = new Point3D(0, 0, 5);
+
+    Color red = FlatLighting.Shade(Color.FromArgb(220, 40, 40), normal, point, light);
+    Color blue = FlatLighting.Shade(Color.FromArgb(40, 40, 220), normal, point, light);
+
+    Assert(red.R > red.B, $"красный объект должен остаться красным: {red}");
+    Assert(blue.B > blue.R, $"синий объект должен остаться синим: {blue}");
+});
+
+Run("Лаб.9: нормали вершин сохраняются после аффинных преобразований", () =>
+{
+    Polyhedron cube = PolyhedronFactory.Hexahedron();
+    cube.Apply(AffineTransformations.Rotation(CoordinateAxis.X, 35));
+    cube.Apply(AffineTransformations.Rotation(CoordinateAxis.Z, -20));
+    cube.Apply(AffineTransformations.Scaling(1.4, 0.8, 1.1));
+    cube.Apply(AffineTransformations.Translation(2, -1, 3));
+
+    Point3D center = cube.Center();
+    Point3D[] normals = VertexNormals.Compute(cube);
+    for (int i = 0; i < normals.Length; i++)
+    {
+        Point3D outward = (cube.Vertices[i] - center).Normalized();
+        Assert(Point3D.Dot(normals[i], outward) > 0.8,
+            $"вершина {i}: нормаль {normals[i]} не смотрит наружу ({outward})");
+    }
+});
+
+Run("Лаб.9: отражение не ломает внешние нормали", () =>
+{
+    var scene = new Lab6.Scene();
+    scene.SetModel(PolyhedronFactory.Hexahedron());
+    AffineTransformations.Apply(scene, AffineTransformations.Reflection(CoordinatePlane.XY));
+
+    Point3D center = scene.Model.Center();
+    Point3D[] normals = VertexNormals.Compute(scene.Model);
+    for (int i = 0; i < normals.Length; i++)
+    {
+        Point3D outward = (scene.Model.Vertices[i] - center).Normalized();
+        Assert(Point3D.Dot(normals[i], outward) > 0.9,
+            $"после отражения нормаль вершины {i} не смотрит наружу");
+    }
+});
+
+Run("Лаб.9: сцена хранит свет и цвет объекта", () =>
+{
+    var scene = new Lab6.Scene();
+    scene.LightPosition = new Point3D(1, 2, 3);
+    scene.ObjectColor = Color.FromArgb(10, 20, 30);
+    scene.ShowVertexNormals = true;
+
+    Assert(scene.LightPosition.X == 1 && scene.LightPosition.Y == 2 && scene.LightPosition.Z == 3,
+        $"позиция света: {scene.LightPosition}");
+    Assert(scene.ObjectColor == Color.FromArgb(10, 20, 30),
+        $"цвет объекта: {scene.ObjectColor}");
+    Assert(scene.ShowVertexNormals, "флаг показа нормалей вершин не сохранился");
+
+    bool rejected = false;
+    try
+    {
+        scene.LightPosition = new Point3D(double.NaN, 0, 0);
+    }
+    catch (ArgumentException)
+    {
+        rejected = true;
+    }
+    Assert(rejected, "некорректная позиция света должна отклоняться");
 });
 
 Run("UI: панель вращения строит модель по кнопке", () =>

@@ -193,7 +193,7 @@ namespace Lab6
             this.MinimumSize = new System.Drawing.Size(800, 500);
             this.Name = "MainForm";
             this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            this.Text = "Лаб. 6–8 — Аффинные преобразования, модели и удаление невидимых граней";
+            this.Text = "Лаб. 6–9 — Аффинные преобразования, модели, невидимые грани и освещение";
             this.controlsPanel.ResumeLayout(false);
             this.polyhedronGroup.ResumeLayout(false);
             this.polyhedronGroup.PerformLayout();
