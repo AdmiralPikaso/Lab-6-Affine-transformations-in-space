@@ -3,6 +3,8 @@ using System.Text;
 using System.Windows.Forms;
 using Lab6.Geometry;
 using Lab6.IO;
+using Lab6.Lab8;
+using Lab6.Rendering;
 using Lab6.Transformations;
 
 Console.OutputEncoding = Encoding.UTF8;
@@ -317,6 +319,39 @@ Run("Фигура вращения: образующая целиком на о�
         return;
     }
     throw new Exception("ожидали ArgumentException");
+});
+
+Run("Лаб.8: нормали куба направлены наружу", () =>
+{
+    Polyhedron cube = PolyhedronFactory.Hexahedron();
+    Point3D center = cube.Center();
+    foreach (Face face in cube.Faces)
+    {
+        Point3D normal = face.NormalOutward(cube.Vertices, center);
+        Point3D outward = face.Center(cube.Vertices) - center;
+        Assert(Point3D.Dot(normal, outward) > 0.1,
+            $"нормаль грани {face} должна смотреть наружу");
+    }
+});
+
+Run("Лаб.8: отсечение нелицевых граней (параллельная проекция)", () =>
+{
+    Polyhedron cube = PolyhedronFactory.Hexahedron();
+    int front = FaceCulling.CountFrontFaces(cube, new Point3D(1, 1, 1).Normalized());
+    Assert(front == 3, $"для направления (1;1;1) ожидали 3 лицевые грани, получили {front}");
+
+    int frontZ = FaceCulling.CountFrontFaces(cube, new Point3D(0, 0, 1));
+    Assert(frontZ == 1, $"для направления (0;0;1) ожидали 1 лицевую грань, получили {frontZ}");
+});
+
+Run("Лаб.8: отсечение нелицевых граней (перспектива)", () =>
+{
+    Polyhedron cube = PolyhedronFactory.Hexahedron();
+    Point3D center = cube.Center();
+    Point3D eye = new Point3D(0, 0, 5);
+    int front = cube.Faces.Count(face =>
+        FaceCulling.IsFrontFacingFromPoint(face, cube.Vertices, center, eye));
+    Assert(front == 1, $"из точки (0;0;5) у куба видна 1 грань, получили {front}");
 });
 
 Run("UI: панель вращения строит модель по кнопке", () =>

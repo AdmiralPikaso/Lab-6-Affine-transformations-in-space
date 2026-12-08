@@ -46,6 +46,14 @@ public class Face
         return new Point3D(nx, ny, nz).Normalized();
     }
 
+    
+    public Point3D NormalOutward(IList<Point3D> vertices, Point3D objectCenter)
+    {
+        Point3D normal = Normal(vertices);
+        Point3D outward = Center(vertices) - objectCenter;
+        return Point3D.Dot(normal, outward) < 0 ? -normal : normal;
+    }
+
    
     public void Reverse() => Indices.Reverse();
 

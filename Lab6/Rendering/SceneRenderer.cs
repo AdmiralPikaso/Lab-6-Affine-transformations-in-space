@@ -1,6 +1,8 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using Lab6.Advanced;
 using Lab6.Geometry;
+using Lab6.Lab8;
 
 namespace Lab6.Rendering;
 
@@ -20,6 +22,8 @@ public static class SceneRenderer
     private static readonly Color VertexColor = Color.FromArgb(200, 40, 40);
     private static readonly Color HiddenEdgeColor = Color.FromArgb(165, 165, 170);
 
+    private static readonly Color FaceColor = Color.FromArgb(72, 128, 200);
+
     private static readonly (Point3D Direction, Color Color, string Label)[] Axes =
     {
         (new Point3D(1, 0, 0), Color.FromArgb(215, 45, 45), "X"),
@@ -38,12 +42,34 @@ public static class SceneRenderer
         if (area.Width <= 0 || area.Height <= 0)
             return;
 
+        switch (scene.RenderMode)
+        {
+            case RenderMode.Wireframe:
+                DrawWireframe(g, area, scene);
+                break;
+            case RenderMode.BackFaceCulling:
+                DrawWithFaceCulling(g, area, scene);
+                break;
+            default:
+                DrawWireframe(g, area, scene);
+                break;
+        }
+
+        using var font = new Font("Segoe UI", 9f);
+        using var brush = new SolidBrush(Color.DimGray);
+        string mode = scene.RenderMode == RenderMode.Wireframe
+            ? scene.Projection.Name
+            : $"{scene.RenderMode.DisplayName()}  •  {scene.Projection.Name}";
+        g.DrawString($"{scene.Model.Name}  •  {mode}", font, brush, area.Left + 8, area.Bottom - 24);
+    }
+
+    private static void DrawWireframe(Graphics g, Rectangle area, Scene scene)
+    {
         Matrix4 projection = scene.Projection.GetMatrix();
         double scale = PixelsPerUnit(area);
         double cx = area.Left + area.Width / 2.0;
         double cy = area.Top + area.Height / 2.0;
 
-       
         PointF? ToScreen(Point3D p)
         {
             Point3D q = projection.Transform(p);
@@ -57,7 +83,6 @@ public static class SceneRenderer
             return new PointF(x, y);
         }
 
-        
         if (scene.ShowAxes)
             DrawAxisLines(g, ToScreen, scale);
 
@@ -65,12 +90,110 @@ public static class SceneRenderer
 
         if (scene.ShowAxes)
             DrawAxisLabels(g, ToScreen, scale);
-
-        using var font = new Font("Segoe UI", 9f);
-        using var brush = new SolidBrush(Color.DimGray);
-        g.DrawString($"{scene.Model.Name}  •  {scene.Projection.Name}", font, brush, area.Left + 8, area.Bottom - 24);
     }
 
+    /// <summary>
+    /// Человек 1: отсечение нелицевых граней по нормалям и вектору обзора.
+    /// </summary>
+    private static void DrawWithFaceCulling(Graphics g, Rectangle area, Scene scene)
+    {
+        Matrix4 projection = scene.Projection.GetMatrix();
+        double scale = PixelsPerUnit(area);
+        double cx = area.Left + area.Width / 2.0;
+        double cy = area.Top + area.Height / 2.0;
+
+        PointF? ToScreen(Point3D p)
+        {
+            Point3D q = projection.Transform(p);
+            if (!q.IsFinite)
+                return null;
+            float x = (float)(cx + q.X * scale);
+            float y = (float)(cy - q.Y * scale);
+            if (Math.Abs(x) > MaxScreenCoordinate || Math.Abs(y) > MaxScreenCoordinate)
+                return null;
+            return new PointF(x, y);
+        }
+
+        if (scene.ShowAxes)
+            DrawAxisLines(g, ToScreen, scale);
+
+        bool perspective = scene.Projection is PerspectiveProjection;
+        Point3D eye = perspective
+            ? new Point3D(0, 0, ((PerspectiveProjection)scene.Projection).Distance)
+            : null;
+
+        var faces = new List<(Face Face, PointF[] Points, Point3D Normal, double Depth, Color Color)>();
+        Polyhedron model = scene.Model;
+        Point3D objectCenter = model.Center();
+
+        foreach (Face face in model.Faces)
+        {
+            Point3D normal = face.NormalOutward(model.Vertices, objectCenter);
+            bool frontFacing = perspective
+                ? FaceCulling.IsFrontFacingFromPoint(face, model.Vertices, objectCenter, eye)
+                : FaceCulling.IsFrontFacing(face, model.Vertices, objectCenter, scene.ViewDirection);
+            if (!frontFacing)
+                continue;
+
+            PointF?[] projected = face.Indices
+                .Select(i => ToScreen(model.Vertices[i]))
+                .ToArray();
+            if (projected.Any(p => p == null))
+                continue;
+
+            Point3D faceCenter = face.Center(model.Vertices);
+            double depth = perspective
+                ? (faceCenter - eye).Length
+                : -Point3D.Dot(faceCenter, scene.ViewDirection);
+
+            faces.Add((
+                face,
+                projected.Select(p => p.Value).ToArray(),
+                normal,
+                depth,
+                FaceShading.Shade(FaceColor, normal)));
+        }
+
+        // Дальние грани рисуем первыми, ближние — поверх них.
+        faces.Sort((a, b) => b.Depth.CompareTo(a.Depth));
+
+        using var outline = new Pen(Color.FromArgb(55, 20, 20, 20), 1.1f) { LineJoin = LineJoin.Round };
+        foreach (var item in faces)
+        {
+            using var brush = new SolidBrush(item.Color);
+            g.FillPolygon(brush, item.Points);
+            g.DrawPolygon(outline, item.Points);
+        }
+
+        if (scene.ShowNormals)
+            DrawNormals(g, scene, ToScreen);
+
+        if (scene.ShowAxes)
+            DrawAxisLabels(g, ToScreen, scale);
+    }
+
+    private static void DrawNormals(Graphics g, Scene scene, Func<Point3D, PointF?> toScreen)
+    {
+        using var pen = new Pen(Color.FromArgb(170, 55, 55, 55), 1.4f)
+        {
+            CustomEndCap = new AdjustableArrowCap(2.5f, 3.5f),
+        };
+
+        Polyhedron model = scene.Model;
+        Point3D center = model.Center();
+        foreach (Face face in model.Faces)
+        {
+            Point3D faceCenter = face.Center(model.Vertices);
+            Point3D normal = face.NormalOutward(model.Vertices, center);
+            if (toScreen(faceCenter) is not PointF from || toScreen(faceCenter + normal * 0.35) is not PointF to)
+                continue;
+            g.DrawLine(pen, from, to);
+        }
+    }
+
+    /// <summary>
+    /// Человек 1: заливка лицевых граней с отсечением нелицевых.
+    /// </summary>
     private static void DrawPolyhedron(Graphics g, Polyhedron polyhedron, Func<Point3D, PointF?> toScreen, bool dashHidden)
     {
         PointF?[] screen = polyhedron.Vertices.Select(toScreen).ToArray();
