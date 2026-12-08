@@ -1,3 +1,4 @@
+using System.Drawing;
 using Lab6.Geometry;
 using Lab6.Rendering;
 
@@ -13,6 +14,9 @@ public class Scene
     private RenderMode renderMode = RenderMode.Wireframe;
     private Point3D viewDirection = new Point3D(0, 0, 1);
     private bool showNormals;
+    private Point3D lightPosition = new Point3D(2.5, 3.0, 4.0);
+    private Color objectColor = Color.FromArgb(72, 128, 200);
+    private bool showVertexNormals;
 
   
     public Polyhedron Model { get; private set; }
@@ -50,7 +54,7 @@ public class Scene
         }
     }
 
-    /// <summary>Способ отрисовки: каркас или отсечение нелицевых граней.</summary>
+    /// <summary>Способ отрисовки: каркас, отсечение граней или освещение.</summary>
     public RenderMode RenderMode
     {
         get => renderMode;
@@ -83,6 +87,45 @@ public class Scene
         set
         {
             showNormals = value;
+            OnChanged();
+        }
+    }
+
+    /// <summary>
+    /// Положение точечного источника света в мировых координатах (пункт 1).
+    /// </summary>
+    public Point3D LightPosition
+    {
+        get => lightPosition;
+        set
+        {
+            if (value == null || !value.IsFinite)
+                throw new ArgumentException("Координаты источника света должны быть конечными числами.", nameof(value));
+            lightPosition = value.Clone();
+            OnChanged();
+        }
+    }
+
+    /// <summary>Цвет (материал) объекта для модели освещения (пункт 1).</summary>
+    public Color ObjectColor
+    {
+        get => objectColor;
+        set
+        {
+            if (objectColor == value)
+                return;
+            objectColor = value;
+            OnChanged();
+        }
+    }
+
+    /// <summary>Показывать нормали, вычисленные для вершин (пункт 1).</summary>
+    public bool ShowVertexNormals
+    {
+        get => showVertexNormals;
+        set
+        {
+            showVertexNormals = value;
             OnChanged();
         }
     }

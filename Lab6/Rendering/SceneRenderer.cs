@@ -3,6 +3,7 @@ using System.Drawing.Text;
 using Lab6.Advanced;
 using Lab6.Geometry;
 using Lab6.Lab8;
+using Lab6.Lab9;
 
 namespace Lab6.Rendering;
 
@@ -49,6 +50,9 @@ public static class SceneRenderer
                 break;
             case RenderMode.BackFaceCulling:
                 DrawWithFaceCulling(g, area, scene);
+                break;
+            case RenderMode.Lighting:
+                DrawWithLighting(g, area, scene);
                 break;
             default:
                 DrawWireframe(g, area, scene);
@@ -170,6 +174,138 @@ public static class SceneRenderer
 
         if (scene.ShowAxes)
             DrawAxisLabels(g, ToScreen, scale);
+    }
+
+    /// <summary>
+    /// Человек 1, пункт 1: базовое освещение (Ламберт по нормали грани).
+    /// Показывает источник света, цвет объекта и нормали вершин.
+    /// </summary>
+    private static void DrawWithLighting(Graphics g, Rectangle area, Scene scene)
+    {
+        Matrix4 projection = scene.Projection.GetMatrix();
+        double scale = PixelsPerUnit(area);
+        double cx = area.Left + area.Width / 2.0;
+        double cy = area.Top + area.Height / 2.0;
+
+        PointF? ToScreen(Point3D p)
+        {
+            Point3D q = projection.Transform(p);
+            if (!q.IsFinite)
+                return null;
+            float x = (float)(cx + q.X * scale);
+            float y = (float)(cy - q.Y * scale);
+            if (Math.Abs(x) > MaxScreenCoordinate || Math.Abs(y) > MaxScreenCoordinate)
+                return null;
+            return new PointF(x, y);
+        }
+
+        if (scene.ShowAxes)
+            DrawAxisLines(g, ToScreen, scale);
+
+        bool perspective = scene.Projection is PerspectiveProjection;
+        Point3D eye = perspective
+            ? new Point3D(0, 0, ((PerspectiveProjection)scene.Projection).Distance)
+            : null;
+
+        Polyhedron model = scene.Model;
+        Point3D center = model.Center();
+        var faces = new List<(PointF[] Points, double Depth, Color Color)>();
+
+        foreach (Face face in model.Faces)
+        {
+            Point3D normal = face.NormalOutward(model.Vertices, center);
+            bool frontFacing = perspective
+                ? FaceCulling.IsFrontFacingFromPoint(face, model.Vertices, center, eye)
+                : FaceCulling.IsFrontFacing(face, model.Vertices, center, scene.ViewDirection);
+            if (!frontFacing)
+                continue;
+
+            PointF?[] projected = face.Indices
+                .Select(i => ToScreen(model.Vertices[i]))
+                .ToArray();
+            if (projected.Any(p => p == null))
+                continue;
+
+            Point3D faceCenter = face.Center(model.Vertices);
+            Color color = FlatLighting.Shade(scene.ObjectColor, normal, faceCenter, scene.LightPosition);
+            double depth = perspective
+                ? (faceCenter - eye).Length
+                : -Point3D.Dot(faceCenter, scene.ViewDirection);
+
+            faces.Add((projected.Select(p => p.Value).ToArray(), depth, color));
+        }
+
+        faces.Sort((a, b) => b.Depth.CompareTo(a.Depth));
+
+        using var outline = new Pen(Color.FromArgb(55, 20, 20, 20), 1.1f) { LineJoin = LineJoin.Round };
+        foreach (var item in faces)
+        {
+            using var brush = new SolidBrush(item.Color);
+            g.FillPolygon(brush, item.Points);
+            g.DrawPolygon(outline, item.Points);
+        }
+
+        DrawLightSource(g, scene, ToScreen);
+
+        if (scene.ShowVertexNormals)
+            DrawVertexNormals(g, scene, ToScreen);
+
+        if (scene.ShowAxes)
+            DrawAxisLabels(g, ToScreen, scale);
+    }
+
+    private static void DrawLightSource(Graphics g, Scene scene, Func<Point3D, PointF?> toScreen)
+    {
+        if (toScreen(scene.LightPosition) is not PointF p)
+            return;
+
+        using var glow = new SolidBrush(Color.FromArgb(70, 255, 200, 40));
+        using var core = new SolidBrush(Color.FromArgb(255, 220, 60));
+        using var pen = new Pen(Color.FromArgb(190, 190, 130, 0), 1.3f);
+
+        g.FillEllipse(glow, p.X - 13, p.Y - 13, 26, 26);
+        g.FillEllipse(core, p.X - 5, p.Y - 5, 10, 10);
+        g.DrawEllipse(pen, p.X - 9, p.Y - 9, 18, 18);
+
+        for (int i = 0; i < 8; i++)
+        {
+            double angle = i * Math.PI / 4;
+            var from = new PointF(
+                (float)(p.X + Math.Cos(angle) * 12),
+                (float)(p.Y + Math.Sin(angle) * 12));
+            var to = new PointF(
+                (float)(p.X + Math.Cos(angle) * 17),
+                (float)(p.Y + Math.Sin(angle) * 17));
+            g.DrawLine(pen, from, to);
+        }
+
+        using var font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+        using var text = new SolidBrush(Color.FromArgb(180, 150, 105, 0));
+        g.DrawString("L", font, text, p.X + 11, p.Y - 19);
+    }
+
+    private static void DrawVertexNormals(Graphics g, Scene scene, Func<Point3D, PointF?> toScreen)
+    {
+        Point3D[] normals = VertexNormals.Compute(scene.Model);
+        Point3D center = scene.Model.Center();
+        double radius = 0;
+        foreach (Point3D vertex in scene.Model.Vertices)
+            radius = Math.Max(radius, (vertex - center).Length);
+        double length = Math.Max(0.05, radius * 0.22);
+
+        using var pen = new Pen(Color.FromArgb(200, 30, 125, 70), 1.5f)
+        {
+            CustomEndCap = new AdjustableArrowCap(2.5f, 3.5f),
+        };
+
+        for (int i = 0; i < normals.Length; i++)
+        {
+            Point3D start = scene.Model.Vertices[i];
+            Point3D end = start + normals[i] * length;
+            if (toScreen(start) is not PointF a || toScreen(end) is not PointF b)
+                continue;
+            g.DrawLine(pen, a, b);
+        }
     }
 
     private static void DrawNormals(Graphics g, Scene scene, Func<Point3D, PointF?> toScreen)

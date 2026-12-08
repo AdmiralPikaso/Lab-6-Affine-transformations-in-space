@@ -4,6 +4,7 @@ public enum RenderMode
 {
     Wireframe,
     BackFaceCulling,
+    Lighting,
 }
 
 public static class RenderModeNames
@@ -12,6 +13,7 @@ public static class RenderModeNames
     {
         RenderMode.Wireframe => "Каркас",
         RenderMode.BackFaceCulling => "Отсечение нелицевых граней",
+        RenderMode.Lighting => "Освещение (плоское)",
         _ => throw new ArgumentOutOfRangeException(nameof(mode)),
     };
 }
