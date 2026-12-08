@@ -222,10 +222,9 @@ public static class SceneRenderer
         if (scene.ShowAxes)
             DrawAxisLines(g, ToScreen, scale);
 
-        bool perspective = scene.Projection is PerspectiveProjection;
-        Point3D eye = perspective
-            ? new Point3D(0, 0, ((PerspectiveProjection)scene.Projection).Distance)
-            : null;
+        ViewInfo view = ViewInfo.FromProjection(scene.Projection);
+        bool perspective = view.IsPerspective;
+        Point3D eye = view.Eye;
 
         var faces = new List<(Face Face, PointF[] Points, Point3D Normal, double Depth, Color Color)>();
         Polyhedron model = scene.Model;
@@ -313,10 +312,9 @@ public static class SceneRenderer
         if (scene.ShowAxes)
             DrawAxisLines(g, ToScreen, scale);
 
-        bool perspective = scene.Projection is PerspectiveProjection;
-        Point3D eye = perspective
-            ? new Point3D(0, 0, ((PerspectiveProjection)scene.Projection).Distance)
-            : null;
+        ViewInfo view = ViewInfo.FromProjection(scene.Projection);
+        bool perspective = view.IsPerspective;
+        Point3D eye = view.Eye;
 
         Polyhedron model = scene.Model;
         Point3D center = model.Center();

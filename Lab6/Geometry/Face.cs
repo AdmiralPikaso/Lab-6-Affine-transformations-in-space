@@ -43,7 +43,10 @@ public class Face
             ny += (a.Z - b.Z) * (a.X + b.X);
             nz += (a.X - b.X) * (a.Y + b.Y);
         }
-        return new Point3D(nx, ny, nz).Normalized();
+
+        var normal = new Point3D(nx, ny, nz);
+        double length = normal.Length;
+        return length < 1e-12 ? new Point3D(0, 0, 0) : normal / length;
     }
 
     public Point3D CrossNormal(IList<Point3D> vertices)

@@ -25,6 +25,8 @@ public static class CameraRenderer
 
         var pixels = new int[checked(width * height)];
         var inverseDepths = new double[pixels.Length];
+
+        Array.Fill(inverseDepths, -1.0);
         Array.Fill(pixels, BackgroundColor.ToArgb());
 
         Matrix4 view = camera.GetViewMatrix();
@@ -32,30 +34,43 @@ public static class CameraRenderer
         Point3D eye = camera.Position;
         double nearPlane = camera.NearPlane;
         Polyhedron model = scene.Model;
-        Point3D objectCenter = model.Center();
 
         foreach (Face face in model.Faces)
         {
-            Point3D normal = face.NormalOutward(model.Vertices, objectCenter);
+
+            Point3D normal = face.Normal(model.Vertices);
             Point3D faceCenter = face.Center(model.Vertices);
 
             if (Point3D.Dot(normal, eye - faceCenter) <= 1e-9)
                 continue;
 
-            var polygon = new ScreenPoint[face.Count];
-            bool visible = true;
-
+            var eyeSpace = new Point3D[face.Count];
+            bool anyInFront = false;
             for (int k = 0; k < face.Count; k++)
             {
                 Point3D world = model.Vertices[face.Indices[k]];
-                Point3D eyeSpace = view.Transform(world);
-                if (!eyeSpace.IsFinite || eyeSpace.Z <= nearPlane)
+                eyeSpace[k] = view.Transform(world);
+                if (!eyeSpace[k].IsFinite)
                 {
-                    visible = false;
+                    anyInFront = false;
                     break;
                 }
+                if (eyeSpace[k].Z > nearPlane)
+                    anyInFront = true;
+            }
 
-                Point3D ndc = projection.Transform(eyeSpace);
+            if (!anyInFront)
+                continue;
+
+            var clipped = ClipNear(eyeSpace, nearPlane);
+            if (clipped.Count < 3)
+                continue;
+
+            var polygon = new ScreenPoint[clipped.Count];
+            bool visible = true;
+            for (int k = 0; k < clipped.Count; k++)
+            {
+                Point3D ndc = projection.Transform(clipped[k]);
                 if (!ndc.IsFinite)
                 {
                     visible = false;
@@ -65,7 +80,7 @@ public static class CameraRenderer
                 polygon[k] = new ScreenPoint(
                     (ndc.X + 1.0) * 0.5 * width,
                     (1.0 - ndc.Y) * 0.5 * height,
-                    1.0 / eyeSpace.Z);
+                    1.0 / clipped[k].Z);
             }
 
             if (!visible)
@@ -89,9 +104,43 @@ public static class CameraRenderer
         return image;
     }
 
+    private static List<Point3D> ClipNear(Point3D[] vertices, double nearPlane)
+    {
+        var result = new List<Point3D>();
+        int count = vertices.Length;
+
+        for (int i = 0; i < count; i++)
+        {
+            Point3D current = vertices[i];
+            Point3D next = vertices[(i + 1) % count];
+
+            bool currentInside = current.Z >= nearPlane;
+            bool nextInside = next.Z >= nearPlane;
+
+            if (currentInside)
+                result.Add(current);
+
+            if (currentInside != nextInside)
+            {
+                double t = (nearPlane - current.Z) / (next.Z - current.Z);
+                if (!double.IsFinite(t))
+                    continue;
+
+                double x = current.X + t * (next.X - current.X);
+                double y = current.Y + t * (next.Y - current.Y);
+                result.Add(new Point3D(x, y, nearPlane));
+            }
+        }
+
+        return result;
+    }
+
     private static void FillPolygon(ScreenPoint[] polygon, int color, int width, int height,
         int[] pixels, double[] inverseDepths)
     {
+        if (polygon.Length < 3)
+            return;
+
         int top = (int)Math.Clamp(Math.Ceiling(polygon.Min(point => point.Y) - 0.5), 0, height);
         int bottom = (int)Math.Clamp(Math.Ceiling(polygon.Max(point => point.Y) - 0.5), 0, height);
         var intersections = new List<(double X, double InverseDepth)>();
@@ -153,9 +202,7 @@ public static class CameraRenderer
         }
 
         public double X { get; }
-
         public double Y { get; }
-
         public double InverseDepth { get; }
     }
 }

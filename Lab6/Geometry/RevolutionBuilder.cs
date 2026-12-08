@@ -146,7 +146,7 @@ public static class RevolutionBuilder
                 nameof(generatrix));
 
         var model = new Polyhedron(name, vertices, faces);
-        OrientOutward(model);
+       // OrientOutward(model);
         return model;
 
         void AddCap(int j, bool atStart)

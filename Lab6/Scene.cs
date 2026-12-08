@@ -71,6 +71,8 @@ public class Scene
         set
         {
             projection = value ?? throw new ArgumentNullException(nameof(value));
+
+            viewDirection = ViewInfo.FromProjection(projection).Direction;
             OnChanged();
         }
     }
@@ -265,6 +267,7 @@ public class Scene
     {
         SceneCamera = Camera.FromOrbit(
             new Point3D(0, 0, 0), azimuthDegrees: 35, elevationDegrees: 25, distance: 5.0);
+        viewDirection = ViewInfo.FromProjection(projection).Direction;
         SetModel(PolyhedronFactory.Create(PolyhedronKind.Tetrahedron));
     }
 
@@ -315,4 +318,3 @@ public class Scene
 
     protected virtual void OnChanged() => Changed?.Invoke(this, EventArgs.Empty);
 }
-

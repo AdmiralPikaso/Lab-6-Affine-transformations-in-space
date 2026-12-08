@@ -4,9 +4,6 @@ using Lab6.Rendering;
 
 namespace Lab6.Lab8;
 
-/// <summary>
-/// Человек 1: отсечение нелицевых граней и управление вектором обзора.
-/// </summary>
 public sealed class CullingPanel : UserControl
 {
     private readonly Scene scene;
@@ -141,7 +138,8 @@ public sealed class CullingPanel : UserControl
         }
     }
 
-    private void ResetViewDirection() => scene.ViewDirection = new Point3D(0, 0, 1);
+    private void ResetViewDirection() =>
+        scene.ViewDirection = ViewInfo.FromProjection(scene.Projection).Direction;
 
     private static decimal Clamp(double value) =>
         (decimal)Math.Clamp(value, -1.0, 1.0);
