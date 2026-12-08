@@ -309,50 +309,8 @@ public static class SceneRenderer
             return;
         }
 
-        if (scene.ShowAxes)
-            DrawAxisLines(g, ToScreen, scale);
-
-        ViewInfo view = ViewInfo.FromProjection(scene.Projection);
-        bool perspective = view.IsPerspective;
-        Point3D eye = view.Eye;
-
-        Polyhedron model = scene.Model;
-        Point3D center = model.Center();
-        var faces = new List<(PointF[] Points, double Depth, Color Color)>();
-
-        foreach (Face face in model.Faces)
-        {
-            Point3D normal = face.NormalOutward(model.Vertices, center);
-            bool frontFacing = perspective
-                ? FaceCulling.IsFrontFacingFromPoint(face, model.Vertices, center, eye)
-                : FaceCulling.IsFrontFacing(face, model.Vertices, center, scene.ViewDirection);
-            if (!frontFacing)
-                continue;
-
-            PointF?[] projected = face.Indices
-                .Select(i => ToScreen(model.Vertices[i]))
-                .ToArray();
-            if (projected.Any(p => p == null))
-                continue;
-
-            Point3D faceCenter = face.Center(model.Vertices);
-            Color color = FlatLighting.Shade(scene.ObjectColor, normal, faceCenter, scene.LightPosition);
-            double depth = perspective
-                ? (faceCenter - eye).Length
-                : -Point3D.Dot(faceCenter, scene.ViewDirection);
-
-            faces.Add((projected.Select(p => p.Value).ToArray(), depth, color));
-        }
-
-        faces.Sort((a, b) => b.Depth.CompareTo(a.Depth));
-
-        using var outline = new Pen(Color.FromArgb(55, 20, 20, 20), 1.1f) { LineJoin = LineJoin.Round };
-        foreach (var item in faces)
-        {
-            using var brush = new SolidBrush(item.Color);
-            g.FillPolygon(brush, item.Points);
-            g.DrawPolygon(outline, item.Points);
-        }
+        using Bitmap flat = FlatShading.Render(scene, area.Width, area.Height);
+        g.DrawImageUnscaled(flat, area.Location);
 
         DrawLightSource(g, scene, ToScreen);
 
@@ -360,7 +318,10 @@ public static class SceneRenderer
             DrawVertexNormals(g, scene, ToScreen);
 
         if (scene.ShowAxes)
+        {
+            DrawAxisLines(g, ToScreen, scale);
             DrawAxisLabels(g, ToScreen, scale);
+        }
     }
 
     private static void DrawLightSource(Graphics g, Scene scene, Func<Point3D, PointF?> toScreen)

@@ -64,11 +64,19 @@ public class Face
     }
 
     
+    /// <summary>
+    /// Внешняя нормаль грани. Направление задаётся порядком обхода вершин
+    /// (метод Ньюэла): у корректно ориентированной модели грани обходятся
+    /// против часовой стрелки при взгляде снаружи, поэтому нормаль уже
+    /// направлена наружу. Ориентация «от центра тела» здесь не применяется:
+    /// у невыпуклых тел (например, тора) центр лежит вне поверхности и
+    /// развернул бы правильные нормали внутренней части трубы.
+    /// Параметр <paramref name="objectCenter"/> оставлен для совместимости.
+    /// </summary>
     public Point3D NormalOutward(IList<Point3D> vertices, Point3D objectCenter)
     {
-        Point3D normal = Normal(vertices);
-        Point3D outward = Center(vertices) - objectCenter;
-        return Point3D.Dot(normal, outward) < 0 ? -normal : normal;
+        ArgumentNullException.ThrowIfNull(vertices);
+        return Normal(vertices);
     }
 
    

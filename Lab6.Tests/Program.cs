@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Text;
 using System.Windows.Forms;
+using Lab6.Advanced;
 using Lab6.Cameras;
 using Lab6.Geometry;
 using Lab6.IO;
@@ -74,6 +75,20 @@ IEnumerable<Button> FindButtons(Control parent)
         foreach (Button nested in FindButtons(child))
             yield return nested;
     }
+}
+
+Polyhedron BuildTorus()
+{
+    const int steps = 24;
+    const double major = 1.0;
+    const double minor = 0.35;
+    var profile = new Point3D[steps + 1];
+    for (int i = 0; i <= steps; i++)
+    {
+        double t = 2 * Math.PI * i / steps;
+        profile[i] = new Point3D(major + minor * Math.Cos(t), 0, minor * Math.Sin(t));
+    }
+    return RevolutionBuilder.Build("Тор", profile, CoordinateAxis.Z, steps);
 }
 
 bool IsClosedSurface(Polyhedron p)
@@ -434,6 +449,75 @@ Run("Лаб.9: отражение не ломает внешние нормал�
         Assert(Point3D.Dot(normals[i], outward) > 0.9,
             $"после отражения нормаль вершины {i} не смотрит наружу");
     }
+});
+
+Run("Лаб.9: у тора нормали не разворачиваются центром тела", () =>
+{
+    Polyhedron torus = BuildTorus();
+    Point3D center = torus.Center();
+    foreach (Face face in torus.Faces)
+    {
+        Point3D winding = face.Normal(torus.Vertices);
+        Point3D outward = face.NormalOutward(torus.Vertices, center);
+        Assert(Point3D.Dot(winding, outward) > 0.999,
+            $"нормаль грани {face} развернулась из-за центра тела");
+    }
+});
+
+Run("Лаб.9: нормали вершин тора смотрят от оси трубы", () =>
+{
+    Polyhedron torus = BuildTorus();
+    Point3D[] normals = VertexNormals.Compute(torus);
+
+    Assert(normals.Length == torus.Vertices.Count,
+        $"нормалей {normals.Length}, ожидали {torus.Vertices.Count}");
+    for (int i = 0; i < normals.Length; i++)
+    {
+        Point3D vertex = torus.Vertices[i];
+        double phi = Math.Atan2(vertex.Y, vertex.X);
+        var tubeCenter = new Point3D(Math.Cos(phi), Math.Sin(phi), 0);
+        Point3D outward = (vertex - tubeCenter).Normalized();
+        double dot = Point3D.Dot(normals[i], outward);
+        Assert(dot > 0.95,
+            $"нормаль вершины {i} смотрит не от оси трубы: N·outward = {dot:0.###}");
+    }
+});
+
+Run("Лаб.9: освещение перекрывающихся граней не зависит от порядка", () =>
+{
+    // Две пересекающиеся по глубине грани: A ближе снизу, B ближе сверху.
+    // Алгоритм художника нарисовал бы одну грань целиком поверх другой, и оба
+    // пикселя получили бы одинаковый цвет. Честный z-буфер выбирает ближнюю
+    // грань в каждой точке, поэтому цвета обязаны различаться.
+    var model = new Polyhedron("Перекрестье",
+        new[]
+        {
+            new Point3D(0, 0, 1), new Point3D(2, 0, 1), new Point3D(1, 2, 0),
+            new Point3D(0, 2, 1), new Point3D(1, 0, 0), new Point3D(2, 2, 1),
+        },
+        new[] { new Face(0, 1, 2), new Face(3, 4, 5) });
+
+    var scene = new Lab6.Scene();
+    scene.SetModel(model);
+    scene.Projection = new AxonometricProjection(0, 0);
+    scene.RenderMode = RenderMode.Lighting;
+    scene.LightPosition = new Point3D(0, 5, 5);
+    scene.ShowAxes = false;
+    scene.ShowCameraGizmo = false;
+
+    using var image = new Bitmap(200, 200);
+    using (Graphics graphics = Graphics.FromImage(image))
+        SceneRenderer.Draw(graphics, new Rectangle(0, 0, 200, 200), scene);
+
+    // Масштаб 40 px/ед., центр экрана (100; 100):
+    // мир (1; 0.15) -> пиксель (140; 94), мир (1; 1.85) -> (140; 26).
+    Color bottom = image.GetPixel(140, 94);
+    Color top = image.GetPixel(140, 26);
+
+    Assert(bottom != top,
+        $"обе точки перекрытия получили одинаковый цвет {bottom}: грань рисуется целиком");
+    Assert(bottom.GetBrightness() > top.GetBrightness() + 0.05,
+        $"z-буфер не выбрал ближнюю грань: снизу {bottom}, сверху {top}");
 });
 
 Run("Лаб.9: сцена хранит свет и цвет объекта", () =>

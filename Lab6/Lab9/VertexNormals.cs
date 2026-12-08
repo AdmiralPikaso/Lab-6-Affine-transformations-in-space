@@ -18,10 +18,9 @@ public static class VertexNormals
         for (int i = 0; i < accumulated.Length; i++)
             accumulated[i] = new Point3D(0, 0, 0);
 
-        Point3D center = polyhedron.Center();
         foreach (Face face in polyhedron.Faces)
         {
-            Point3D normal = AreaNormal(face, polyhedron.Vertices, center);
+            Point3D normal = AreaNormal(face, polyhedron.Vertices);
             foreach (int index in face.Indices)
                 accumulated[index] = accumulated[index] + normal;
         }
@@ -34,9 +33,11 @@ public static class VertexNormals
 
     /// <summary>
     /// Ненормированная нормаль Ньюэла: её длина пропорциональна площади грани,
-    /// а направление разворачивается наружу относительно центра тела.
+    /// а направление совпадает с порядком обхода вершин (наружу у корректно
+    /// ориентированной модели). Разворот «от центра тела» не используется,
+    /// чтобы не ломать нормали невыпуклых тел (например, тора).
     /// </summary>
-    private static Point3D AreaNormal(Face face, IList<Point3D> vertices, Point3D objectCenter)
+    private static Point3D AreaNormal(Face face, IList<Point3D> vertices)
     {
         double nx = 0, ny = 0, nz = 0;
         for (int k = 0; k < face.Count; k++)
@@ -48,8 +49,6 @@ public static class VertexNormals
             nz += (a.X - b.X) * (a.Y + b.Y);
         }
 
-        var normal = new Point3D(nx, ny, nz);
-        Point3D outward = face.Center(vertices) - objectCenter;
-        return Point3D.Dot(normal, outward) < 0 ? -normal : normal;
+        return new Point3D(nx, ny, nz);
     }
 }
