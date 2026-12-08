@@ -25,6 +25,7 @@ public partial class MainForm : Form
         controlsPanel.Controls.Add(new Lab6.Lab8.CullingPanel(scene));
         controlsPanel.Controls.Add(new Lab6.Lab8.ZBufferPanel(scene));
         controlsPanel.Controls.Add(new Lab6.Lab9.LightingPanel(scene));
+        controlsPanel.Controls.Add(new Lab6.Cameras.CameraPanel(scene));
     }
 
     private void ClearPolyhedronSelection() => polyhedronCombo.SelectedIndex = -1;
@@ -97,5 +98,10 @@ public partial class MainForm : Form
     private void canvas_Paint(object sender, PaintEventArgs e) =>
         SceneRenderer.Draw(e.Graphics, canvas.ClientRectangle, scene);
 
-    private void canvas_Resize(object sender, EventArgs e) => canvas.Invalidate();
+    private void canvas_Resize(object sender, EventArgs e)
+    {
+        if (canvas.Height > 0)
+            scene.CameraAspectRatio = canvas.Width / (double)canvas.Height;
+        canvas.Invalidate();
+    }
 }

@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Text;
 using System.Windows.Forms;
+using Lab6.Cameras;
 using Lab6.Geometry;
 using Lab6.IO;
 using Lab6.Lab8;
@@ -458,6 +459,77 @@ Run("Лаб.9: сцена хранит свет и цвет объекта", () 
         rejected = true;
     }
     Assert(rejected, "некорректная позиция света должна отклоняться");
+});
+
+Run("Камера: положение на орбите и направление обзора", () =>
+{
+    Point3D pivot = new Point3D(1, 2, 3);
+    Point3D atZero = Camera.OrbitPosition(pivot, 0, 0, 5);
+    Assert(Math.Abs(atZero.X - 1) < 1e-9 && Math.Abs(atZero.Y - 2) < 1e-9
+           && Math.Abs(atZero.Z - 8) < 1e-9, $"азимут 0°: {atZero}");
+
+    Point3D atNinety = Camera.OrbitPosition(pivot, 90, 0, 5);
+    Assert(Math.Abs(atNinety.X - 6) < 1e-9 && Math.Abs(atNinety.Y - 2) < 1e-9
+           && Math.Abs(atNinety.Z - 3) < 1e-9, $"азимут 90°: {atNinety}");
+
+    var camera = Camera.FromOrbit(pivot, 0, 0, 5);
+    Assert((camera.Direction - new Point3D(0, 0, -1)).Length < 1e-9,
+        $"направление обзора: {camera.Direction}");
+    Assert(Math.Abs(camera.Distance - 5) < 1e-9, $"расстояние: {camera.Distance}");
+});
+
+Run("Камера: вращение вокруг неподвижного объекта", () =>
+{
+    var camera = Camera.FromOrbit(new Point3D(0, 0, 0), 30, 20, 6);
+    Point3D pivot = camera.Target;
+    Point3D before = camera.Position;
+
+    camera.RotateAround(pivot, 50, 0);
+
+    Assert((camera.Target - pivot).Length < 1e-9, "точка визирования должна остаться неподвижной");
+    Assert(Math.Abs(camera.Distance - 6) < 1e-9,
+        $"расстояние после вращения изменилось: {camera.Distance}");
+    Assert((camera.Position - before).Length > 0.5, "камера должна переместиться по орбите");
+});
+
+Run("Камера: матрица проекции переводит центр в центр экрана", () =>
+{
+    var camera = new Camera(new Point3D(0, 0, 5), new Point3D(0, 0, 0), 60);
+    Matrix4 view = camera.GetViewMatrix();
+    Matrix4 projection = camera.GetProjectionMatrix(1.5);
+
+    Point3D eyeSpace = view.Transform(new Point3D(0, 0, 0));
+    Assert(Math.Abs(eyeSpace.X) < 1e-9 && Math.Abs(eyeSpace.Y) < 1e-9
+           && Math.Abs(eyeSpace.Z - 5) < 1e-9, $"координаты в системе камеры: {eyeSpace}");
+
+    Point3D center = projection.Transform(eyeSpace);
+    Assert(Math.Abs(center.X) < 1e-9 && Math.Abs(center.Y) < 1e-9,
+        $"центр должен проецироваться в (0;0), получили {center}");
+    Assert(center.Z > 0 && center.Z < 1, $"глубина вне [0;1]: {center.Z}");
+
+    double halfWidth = 5 * Math.Tan(60 * Math.PI / 360.0) * 1.5;
+    Point3D rightEdge = view.Transform(new Point3D(halfWidth, 0, 0));
+    Point3D ndc = projection.Transform(rightEdge);
+    Assert(Math.Abs(ndc.X - 1) < 1e-6, $"правый край должен дать x = 1, получили {ndc.X}");
+});
+
+Run("Камера: строится изображение сцены через z-буфер", () =>
+{
+    var scene = new Lab6.Scene();
+    scene.SetModel(PolyhedronFactory.Hexahedron());
+    scene.ResetCamera();
+    scene.CameraAspectRatio = 4.0 / 3.0;
+
+    using Bitmap image = CameraRenderer.Render(scene, 320, 240);
+    Assert(image.Width == 320 && image.Height == 240, "размер изображения камеры не совпал");
+
+    int nonBackground = 0;
+    for (int y = 0; y < image.Height; y += 2)
+        for (int x = 0; x < image.Width; x += 2)
+            if (image.GetPixel(x, y).ToArgb() != Color.White.ToArgb())
+                nonBackground++;
+
+    Assert(nonBackground > 100, $"изображение камеры почти пустое: {nonBackground} пикселей");
 });
 
 Run("UI: панель вращения строит модель по кнопке", () =>

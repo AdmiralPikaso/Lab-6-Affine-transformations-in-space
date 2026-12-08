@@ -8,6 +8,7 @@ public enum RenderMode
     ZBuffer,
     Gouraud,
     PhongToon,
+    Camera,
 }
 
 public static class RenderModeNames
@@ -20,6 +21,7 @@ public static class RenderModeNames
         RenderMode.ZBuffer => "Z-буфер",
         RenderMode.Gouraud => "Гуро — Ламберт",
         RenderMode.PhongToon => "Фонг — туншейдинг",
+        RenderMode.Camera => "Камера (перспектива)",
         _ => throw new ArgumentOutOfRangeException(nameof(mode)),
     };
 }

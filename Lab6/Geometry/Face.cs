@@ -46,6 +46,20 @@ public class Face
         return new Point3D(nx, ny, nz).Normalized();
     }
 
+    public Point3D CrossNormal(IList<Point3D> vertices)
+    {
+        ArgumentNullException.ThrowIfNull(vertices);
+        if (Count < 3)
+            return new Point3D(0, 0, 0);
+
+        Point3D a = vertices[Indices[0]];
+        Point3D b = vertices[Indices[1]];
+        Point3D c = vertices[Indices[2]];
+        Point3D normal = Point3D.Cross(b - a, c - a).Normalized();
+
+        return normal.Length < 1e-9 ? Normal(vertices) : normal;
+    }
+
     
     public Point3D NormalOutward(IList<Point3D> vertices, Point3D objectCenter)
     {
