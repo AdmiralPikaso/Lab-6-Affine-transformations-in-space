@@ -1,6 +1,7 @@
 using System.Drawing;
 using Lab6.Cameras;
 using Lab6.Geometry;
+using Lab6.Lab9.Texturing;
 using Lab6.Rendering;
 using Lab6.Transformations;
 
@@ -23,6 +24,8 @@ public class Scene
     private bool zBufferDemo;
     private bool showCameraGizmo = true;
     private double cameraAspectRatio = 16.0 / 9.0;
+    private Bitmap texture = TextureGenerator.Create(TexturePattern.Checkerboard);
+    private TextureFiltering textureFiltering = TextureFiltering.Bilinear;
 
     private bool animationEnabled;
     private CoordinateAxis animationAxis = CoordinateAxis.Y;
@@ -113,6 +116,38 @@ public class Scene
     {
         get => renderMode == RenderMode.BackFaceCulling;
         set => RenderMode = value ? RenderMode.BackFaceCulling : RenderMode.Wireframe;
+    }
+
+    public bool TexturingEnabled
+    {
+        get => renderMode == RenderMode.Textured;
+        set => RenderMode = value ? RenderMode.Textured : RenderMode.Wireframe;
+    }
+
+    public Bitmap Texture
+    {
+        get => texture;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            var copy = new Bitmap(value);
+            Bitmap previous = texture;
+            texture = copy;
+            previous?.Dispose();
+            OnChanged();
+        }
+    }
+
+    public TextureFiltering TextureFiltering
+    {
+        get => textureFiltering;
+        set
+        {
+            if (textureFiltering == value)
+                return;
+            textureFiltering = value;
+            OnChanged();
+        }
     }
 
     public Point3D ViewDirection
@@ -275,6 +310,7 @@ public class Scene
     public void SetModel(Polyhedron polyhedron)
     {
         ArgumentNullException.ThrowIfNull(polyhedron);
+        TextureMapper.EnsureTextureCoordinates(polyhedron);
         original = polyhedron.Clone();
         Model = polyhedron;
         animationBase = null;

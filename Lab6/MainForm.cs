@@ -25,6 +25,7 @@ public partial class MainForm : Form
         controlsPanel.Controls.Add(new Lab6.Lab8.CullingPanel(scene));
         controlsPanel.Controls.Add(new Lab6.Lab8.ZBufferPanel(scene));
         controlsPanel.Controls.Add(new Lab6.Lab9.LightingPanel(scene));
+        controlsPanel.Controls.Add(new Lab6.Lab9.Texturing.TexturingPanel(scene, ClearPolyhedronSelection));
         controlsPanel.Controls.Add(new Lab6.Cameras.CameraPanel(scene));
     }
 

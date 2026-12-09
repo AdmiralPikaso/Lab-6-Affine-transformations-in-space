@@ -9,6 +9,7 @@ public enum RenderMode
     Gouraud,
     PhongToon,
     Camera,
+    Textured,
 }
 
 public static class RenderModeNames
@@ -22,6 +23,7 @@ public static class RenderModeNames
         RenderMode.Gouraud => "Гуро — Ламберт",
         RenderMode.PhongToon => "Фонг — туншейдинг",
         RenderMode.Camera => "Камера (перспектива)",
+        RenderMode.Textured => "Текстурирование",
         _ => throw new ArgumentOutOfRangeException(nameof(mode)),
     };
 }

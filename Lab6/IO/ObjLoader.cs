@@ -15,6 +15,7 @@ public static class ObjLoader
     public static Polyhedron Parse(string text, string name)
     {
         var vertices = new List<Point3D>();
+        var textureCoordinates = new List<Point2D>();
         var faces = new List<Face>();
         string objectName = null;
 
@@ -32,8 +33,11 @@ public static class ObjLoader
                 case "v":
                     vertices.Add(ParseVertex(parts, lineNo));
                     break;
+                case "vt":
+                    textureCoordinates.Add(ParseTextureCoordinate(parts, lineNo));
+                    break;
                 case "f":
-                    faces.Add(ParseFace(parts, vertices.Count, lineNo));
+                    faces.Add(ParseFace(parts, vertices.Count, textureCoordinates, lineNo));
                     break;
                 case "o":
                     if (objectName == null && parts.Length > 1)
@@ -67,24 +71,62 @@ public static class ObjLoader
     }
 
 
-    private static Face ParseFace(string[] parts, int vertexCount, int lineNo)
+    private static Point2D ParseTextureCoordinate(string[] parts, int lineNo)
+    {
+        if (parts.Length < 3)
+            throw new FormatException($"Строка {lineNo}: у координаты vt должно быть 2 значения");
+
+        double[] uv = new double[2];
+        for (int k = 0; k < 2; k++)
+        {
+            if (!double.TryParse(parts[k + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out uv[k])
+                || !double.IsFinite(uv[k]))
+                throw new FormatException($"Строка {lineNo}: некорректная текстурная координата \"{parts[k + 1]}\"");
+        }
+        return new Point2D(uv[0], uv[1]);
+    }
+
+
+    private static Face ParseFace(string[] parts, int vertexCount,
+        IList<Point2D> textureCoordinates, int lineNo)
     {
         if (parts.Length < 4)
             throw new FormatException($"Строка {lineNo}: у грани f должно быть хотя бы 3 вершины");
 
         var indices = new List<int>();
+        var uvs = new List<Point2D>();
+        bool hasTextureCoordinates = true;
+
         for (int k = 1; k < parts.Length; k++)
         {
-            // токен грани может быть v, v/vt, v/vt/vn или v//vn — индекс вершины всегда первый
-            string token = parts[k].Split('/')[0];
-            if (!int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx) || idx == 0)
+            string[] pieces = parts[k].Split('/');
+            if (!int.TryParse(pieces[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx) || idx == 0)
                 throw new FormatException($"Строка {lineNo}: некорректный индекс вершины \"{parts[k]}\"");
 
             int zeroBased = idx > 0 ? idx - 1 : vertexCount + idx;
             if (zeroBased < 0 || zeroBased >= vertexCount)
                 throw new FormatException($"Строка {lineNo}: грань ссылается на несуществующую вершину {idx}");
             indices.Add(zeroBased);
+
+            if (pieces.Length >= 2 && pieces[1].Length > 0)
+            {
+                if (!int.TryParse(pieces[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int uvIndex)
+                    || uvIndex == 0)
+                    throw new FormatException($"Строка {lineNo}: некорректный индекс текстуры \"{parts[k]}\"");
+
+                int uvZeroBased = uvIndex > 0 ? uvIndex - 1 : textureCoordinates.Count + uvIndex;
+                if (uvZeroBased < 0 || uvZeroBased >= textureCoordinates.Count)
+                    throw new FormatException($"Строка {lineNo}: грань ссылается на несуществующую текстуру {uvIndex}");
+                uvs.Add(textureCoordinates[uvZeroBased]);
+            }
+            else
+            {
+                hasTextureCoordinates = false;
+            }
         }
-        return new Face(indices);
+
+        return hasTextureCoordinates && uvs.Count == indices.Count
+            ? new Face(indices, uvs)
+            : new Face(indices);
     }
 }

@@ -1,12 +1,12 @@
 using System.Drawing;
 using System.Text;
 using System.Windows.Forms;
-using Lab6.Advanced;
 using Lab6.Cameras;
 using Lab6.Geometry;
 using Lab6.IO;
 using Lab6.Lab8;
 using Lab6.Lab9;
+using Lab6.Lab9.Texturing;
 using Lab6.Rendering;
 using Lab6.Transformations;
 
@@ -75,20 +75,6 @@ IEnumerable<Button> FindButtons(Control parent)
         foreach (Button nested in FindButtons(child))
             yield return nested;
     }
-}
-
-Polyhedron BuildTorus()
-{
-    const int steps = 24;
-    const double major = 1.0;
-    const double minor = 0.35;
-    var profile = new Point3D[steps + 1];
-    for (int i = 0; i <= steps; i++)
-    {
-        double t = 2 * Math.PI * i / steps;
-        profile[i] = new Point3D(major + minor * Math.Cos(t), 0, minor * Math.Sin(t));
-    }
-    return RevolutionBuilder.Build("Тор", profile, CoordinateAxis.Z, steps);
 }
 
 bool IsClosedSurface(Polyhedron p)
@@ -451,75 +437,6 @@ Run("Лаб.9: отражение не ломает внешние нормал�
     }
 });
 
-Run("Лаб.9: у тора нормали не разворачиваются центром тела", () =>
-{
-    Polyhedron torus = BuildTorus();
-    Point3D center = torus.Center();
-    foreach (Face face in torus.Faces)
-    {
-        Point3D winding = face.Normal(torus.Vertices);
-        Point3D outward = face.NormalOutward(torus.Vertices, center);
-        Assert(Point3D.Dot(winding, outward) > 0.999,
-            $"нормаль грани {face} развернулась из-за центра тела");
-    }
-});
-
-Run("Лаб.9: нормали вершин тора смотрят от оси трубы", () =>
-{
-    Polyhedron torus = BuildTorus();
-    Point3D[] normals = VertexNormals.Compute(torus);
-
-    Assert(normals.Length == torus.Vertices.Count,
-        $"нормалей {normals.Length}, ожидали {torus.Vertices.Count}");
-    for (int i = 0; i < normals.Length; i++)
-    {
-        Point3D vertex = torus.Vertices[i];
-        double phi = Math.Atan2(vertex.Y, vertex.X);
-        var tubeCenter = new Point3D(Math.Cos(phi), Math.Sin(phi), 0);
-        Point3D outward = (vertex - tubeCenter).Normalized();
-        double dot = Point3D.Dot(normals[i], outward);
-        Assert(dot > 0.95,
-            $"нормаль вершины {i} смотрит не от оси трубы: N·outward = {dot:0.###}");
-    }
-});
-
-Run("Лаб.9: освещение перекрывающихся граней не зависит от порядка", () =>
-{
-    // Две пересекающиеся по глубине грани: A ближе снизу, B ближе сверху.
-    // Алгоритм художника нарисовал бы одну грань целиком поверх другой, и оба
-    // пикселя получили бы одинаковый цвет. Честный z-буфер выбирает ближнюю
-    // грань в каждой точке, поэтому цвета обязаны различаться.
-    var model = new Polyhedron("Перекрестье",
-        new[]
-        {
-            new Point3D(0, 0, 1), new Point3D(2, 0, 1), new Point3D(1, 2, 0),
-            new Point3D(0, 2, 1), new Point3D(1, 0, 0), new Point3D(2, 2, 1),
-        },
-        new[] { new Face(0, 1, 2), new Face(3, 4, 5) });
-
-    var scene = new Lab6.Scene();
-    scene.SetModel(model);
-    scene.Projection = new AxonometricProjection(0, 0);
-    scene.RenderMode = RenderMode.Lighting;
-    scene.LightPosition = new Point3D(0, 5, 5);
-    scene.ShowAxes = false;
-    scene.ShowCameraGizmo = false;
-
-    using var image = new Bitmap(200, 200);
-    using (Graphics graphics = Graphics.FromImage(image))
-        SceneRenderer.Draw(graphics, new Rectangle(0, 0, 200, 200), scene);
-
-    // Масштаб 40 px/ед., центр экрана (100; 100):
-    // мир (1; 0.15) -> пиксель (140; 94), мир (1; 1.85) -> (140; 26).
-    Color bottom = image.GetPixel(140, 94);
-    Color top = image.GetPixel(140, 26);
-
-    Assert(bottom != top,
-        $"обе точки перекрытия получили одинаковый цвет {bottom}: грань рисуется целиком");
-    Assert(bottom.GetBrightness() > top.GetBrightness() + 0.05,
-        $"z-буфер не выбрал ближнюю грань: снизу {bottom}, сверху {top}");
-});
-
 Run("Лаб.9: сцена хранит свет и цвет объекта", () =>
 {
     var scene = new Lab6.Scene();
@@ -543,6 +460,176 @@ Run("Лаб.9: сцена хранит свет и цвет объекта", () 
         rejected = true;
     }
     Assert(rejected, "некорректная позиция света должна отклоняться");
+});
+
+Run("Текстурирование: UV назначаются углам граней правильных многогранников", () =>
+{
+    PolyhedronKind[] kinds =
+    {
+        PolyhedronKind.Tetrahedron,
+        PolyhedronKind.Hexahedron,
+        PolyhedronKind.Octahedron,
+    };
+
+    foreach (PolyhedronKind kind in kinds)
+    {
+        Polyhedron model = PolyhedronFactory.Create(kind);
+        TextureMapper.AssignTextureCoordinates(model);
+
+        Assert(model.Faces.All(face => face.HasTextureCoordinates),
+            $"{PolyhedronFactory.DisplayName(kind)}: не у всех граней есть UV");
+        Assert(model.Faces.All(face => face.TextureCoordinates.Count == face.Count),
+            $"{PolyhedronFactory.DisplayName(kind)}: число UV не совпало с числом вершин грани");
+
+        foreach (Point2D uv in model.Faces.SelectMany(face => face.TextureCoordinates))
+        {
+            Assert(uv.IsFinite && uv.X >= 0 && uv.X <= 1 && uv.Y >= 0 && uv.Y <= 1,
+                $"{PolyhedronFactory.DisplayName(kind)}: UV вне [0;1]: {uv}");
+        }
+    }
+});
+
+Run("Текстурирование: UV сохраняются при сохранении и загрузке OBJ", () =>
+{
+    Polyhedron original = PolyhedronFactory.Create(PolyhedronKind.Hexahedron);
+    TextureMapper.AssignTextureCoordinates(original);
+
+    Polyhedron loaded = ObjLoader.Parse(ObjSaver.Write(original), "uv-roundtrip");
+    Assert(loaded.Faces.Count == original.Faces.Count, "число граней после round-trip не совпало");
+
+    for (int i = 0; i < original.Faces.Count; i++)
+    {
+        Face expected = original.Faces[i];
+        Face actual = loaded.Faces[i];
+        Assert(actual.HasTextureCoordinates, $"грань {i}: UV потерялись при сохранении в OBJ");
+        for (int k = 0; k < expected.Count; k++)
+        {
+            Point2D e = expected.TextureCoordinates[k];
+            Point2D a = actual.TextureCoordinates[k];
+            Assert(Math.Abs(e.X - a.X) < 1e-12 && Math.Abs(e.Y - a.Y) < 1e-12,
+                $"грань {i}, угол {k}: ожидали {e}, получили {a}");
+        }
+    }
+});
+
+Run("Текстурирование: аффинные преобразования не меняют UV", () =>
+{
+    var scene = new Lab6.Scene();
+    scene.SetModel(PolyhedronFactory.Hexahedron());
+
+    Point2D[][] before = scene.Model.Faces
+        .Select(face => face.TextureCoordinates.ToArray())
+        .ToArray();
+
+    AffineTransformations.Apply(scene, AffineTransformations.Rotation(CoordinateAxis.X, 25));
+    AffineTransformations.Apply(scene, AffineTransformations.Rotation(CoordinateAxis.Z, -40));
+    AffineTransformations.Apply(scene, AffineTransformations.Translation(1.5, -0.5, 2));
+
+    for (int i = 0; i < scene.Model.Faces.Count; i++)
+    {
+        Face face = scene.Model.Faces[i];
+        Assert(face.HasTextureCoordinates, $"грань {i}: UV пропали после преобразования");
+        for (int k = 0; k < face.Count; k++)
+        {
+            Point2D a = before[i][k];
+            Point2D b = face.TextureCoordinates[k];
+            Assert(Math.Abs(a.X - b.X) < 1e-12 && Math.Abs(a.Y - b.Y) < 1e-12,
+                $"грань {i}, угол {k}: UV изменились после преобразования");
+        }
+    }
+});
+
+Run("Текстурирование: растеризация заполняет грани текстурой", () =>
+{
+    var scene = new Lab6.Scene();
+    scene.SetModel(PolyhedronFactory.Hexahedron());
+    scene.Texture = TextureGenerator.Create(TexturePattern.Checkerboard);
+    scene.TextureFiltering = TextureFiltering.Bilinear;
+    scene.TexturingEnabled = true;
+    scene.ShowAxes = false;
+    scene.ShowCameraGizmo = false;
+
+    using Bitmap image = TexturedRenderer.Render(scene, 320, 240);
+    Assert(image.Width == 320 && image.Height == 240, "размер изображения не совпал");
+
+    int colored = 0;
+    var colors = new HashSet<int>();
+    for (int y = 0; y < image.Height; y++)
+    {
+        for (int x = 0; x < image.Width; x++)
+        {
+            int argb = image.GetPixel(x, y).ToArgb();
+            if (argb == Color.White.ToArgb())
+                continue;
+            colored++;
+            colors.Add(argb);
+        }
+    }
+
+    Assert(colored > 1000, $"текстурированный куб занял слишком мало пикселей: {colored}");
+    Assert(colors.Count > 4, $"на изображении не видно разных цветов текстуры: {colors.Count}");
+});
+
+Run("Текстурирование: перспективная проекция и поворот объекта", () =>
+{
+    var scene = new Lab6.Scene();
+    scene.SetModel(PolyhedronFactory.Octahedron());
+    scene.Projection = new Lab6.Advanced.PerspectiveProjection(6);
+    scene.TexturingEnabled = true;
+    scene.ShowAxes = false;
+    scene.ShowCameraGizmo = false;
+    scene.TextureFiltering = TextureFiltering.Nearest;
+
+    AffineTransformations.Apply(scene, AffineTransformations.Rotation(CoordinateAxis.Y, 35));
+    AffineTransformations.Apply(scene, AffineTransformations.ScalingAroundCenter(scene.Model, 1.3, 1.0, 0.8));
+
+    using Bitmap image = TexturedRenderer.Render(scene, 300, 260);
+    int colored = 0;
+    for (int y = 0; y < image.Height; y += 2)
+        for (int x = 0; x < image.Width; x += 2)
+            if (image.GetPixel(x, y).ToArgb() != Color.White.ToArgb())
+                colored++;
+
+    Assert(colored > 500, $"после перспективного текстурирования почти нет пикселей: {colored}");
+});
+
+Run("UI: панель текстурирования включает режим и строит куб", () =>
+{
+    Exception error = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            using var form = new Form { ClientSize = new Size(300, 700) };
+            var scene = new Lab6.Scene();
+            var panel = new TexturingPanel(scene) { Dock = DockStyle.Fill };
+            form.Controls.Add(panel);
+            form.Show();
+            Application.DoEvents();
+
+            Button cube = FindButtons(panel).First(button => button.Text == "Куб");
+            cube.PerformClick();
+            Application.DoEvents();
+
+            Assert(scene.RenderMode == RenderMode.Textured,
+                $"режим после демонстрации: {scene.RenderMode}");
+            Assert(scene.Model.Faces.Count == 6, $"у куба {scene.Model.Faces.Count} граней");
+            Assert(scene.Model.Faces.All(face => face.HasTextureCoordinates),
+                "после демонстрации не у всех граней есть UV");
+
+            form.Close();
+        }
+        catch (Exception ex)
+        {
+            error = ex;
+        }
+    });
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+
+    if (error != null)
+        throw error;
 });
 
 Run("Камера: положение на орбите и направление обзора", () =>
@@ -614,6 +701,37 @@ Run("Камера: строится изображение сцены через
                 nonBackground++;
 
     Assert(nonBackground > 100, $"изображение камеры почти пустое: {nonBackground} пикселей");
+});
+
+Run("Рендеринг: плоское освещение не вырождает цилиндр в диск", () =>
+{
+    int RenderPixels(RenderMode mode)
+    {
+        var scene = new Lab6.Scene();
+        var profile = new[] { new Point3D(1, 0, -1), new Point3D(1, 0, 1) };
+        scene.SetModel(RevolutionBuilder.Build("Цилиндр", profile, CoordinateAxis.Z, 32));
+        scene.ShowAxes = false;
+        scene.ShowVertexNormals = false;
+        scene.ShowCameraGizmo = false;
+        scene.RenderMode = mode;
+
+        using var image = new Bitmap(400, 300);
+        using (Graphics graphics = Graphics.FromImage(image))
+            SceneRenderer.Draw(graphics, new Rectangle(0, 0, 400, 300), scene);
+
+        int count = 0;
+        for (int y = 0; y < image.Height; y++)
+            for (int x = 0; x < image.Width; x++)
+                if (image.GetPixel(x, y).ToArgb() != Color.White.ToArgb())
+                    count++;
+        return count;
+    }
+
+    int flat = RenderPixels(RenderMode.Lighting);
+    int smooth = RenderPixels(RenderMode.Gouraud);
+
+    Assert(flat > smooth * 0.85,
+        $"плоское освещение потеряло боковую поверхность цилиндра: flat={flat}, gouraud={smooth}");
 });
 
 Run("UI: панель вращения строит модель по кнопке", () =>

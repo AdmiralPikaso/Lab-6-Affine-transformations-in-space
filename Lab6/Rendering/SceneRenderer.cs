@@ -5,6 +5,7 @@ using Lab6.Cameras;
 using Lab6.Geometry;
 using Lab6.Lab8;
 using Lab6.Lab9;
+using Lab6.Lab9.Texturing;
 
 namespace Lab6.Rendering;
 
@@ -65,13 +66,20 @@ public static class SceneRenderer
                 using (Bitmap image = CameraRenderer.Render(scene, area.Width, area.Height))
                     g.DrawImageUnscaled(image, area.Location);
                 break;
+            case RenderMode.Textured:
+                using (Bitmap image = TexturedRenderer.Render(scene, area.Width, area.Height))
+                    g.DrawImageUnscaled(image, area.Location);
+                DrawTexturedOutlines(g, area, scene);
+                if (scene.ShowAxes)
+                    DrawTexturedAxes(g, area, scene);
+                break;
             default:
                 DrawWireframe(g, area, scene);
                 break;
         }
 
         if (scene.ShowCameraGizmo &&
-            scene.RenderMode is not (RenderMode.Camera or RenderMode.ZBuffer))
+            scene.RenderMode is not (RenderMode.Camera or RenderMode.ZBuffer or RenderMode.Textured))
         {
             DrawCameraGizmo(g, area, scene);
         }
@@ -200,6 +208,73 @@ public static class SceneRenderer
             DrawAxisLabels(g, ToScreen, scale);
     }
 
+    private static void DrawTexturedOutlines(Graphics g, Rectangle area, Scene scene)
+    {
+        Matrix4 projection = scene.Projection.GetMatrix();
+        double scale = PixelsPerUnit(area);
+        double cx = area.Left + area.Width / 2.0;
+        double cy = area.Top + area.Height / 2.0;
+
+        PointF? ToScreen(Point3D p)
+        {
+            Point3D q = projection.Transform(p);
+            if (!q.IsFinite)
+                return null;
+            float x = (float)(cx + q.X * scale);
+            float y = (float)(cy - q.Y * scale);
+            if (Math.Abs(x) > MaxScreenCoordinate || Math.Abs(y) > MaxScreenCoordinate)
+                return null;
+            return new PointF(x, y);
+        }
+
+        ViewInfo view = ViewInfo.FromProjection(scene.Projection);
+        Polyhedron model = scene.Model;
+        Point3D center = model.Center();
+
+        using var outline = new Pen(Color.FromArgb(110, 35, 35, 35), 1.1f)
+        {
+            LineJoin = LineJoin.Round,
+        };
+
+        foreach (Face face in model.Faces)
+        {
+            bool frontFacing = view.IsPerspective
+                ? FaceCulling.IsFrontFacingFromPoint(face, model.Vertices, center, view.Eye)
+                : FaceCulling.IsFrontFacing(face, model.Vertices, center, view.Direction);
+            if (!frontFacing)
+                continue;
+
+            PointF?[] projected = face.Indices.Select(index => ToScreen(model.Vertices[index])).ToArray();
+            if (projected.Any(point => point == null))
+                continue;
+
+            g.DrawPolygon(outline, projected.Select(point => point.Value).ToArray());
+        }
+    }
+
+    private static void DrawTexturedAxes(Graphics g, Rectangle area, Scene scene)
+    {
+        Matrix4 projection = scene.Projection.GetMatrix();
+        double scale = PixelsPerUnit(area);
+        double cx = area.Left + area.Width / 2.0;
+        double cy = area.Top + area.Height / 2.0;
+
+        PointF? ToScreen(Point3D p)
+        {
+            Point3D q = projection.Transform(p);
+            if (!q.IsFinite)
+                return null;
+            float x = (float)(cx + q.X * scale);
+            float y = (float)(cy - q.Y * scale);
+            if (Math.Abs(x) > MaxScreenCoordinate || Math.Abs(y) > MaxScreenCoordinate)
+                return null;
+            return new PointF(x, y);
+        }
+
+        DrawAxisLines(g, ToScreen, scale);
+        DrawAxisLabels(g, ToScreen, scale);
+    }
+
     private static void DrawWithFaceCulling(Graphics g, Rectangle area, Scene scene)
     {
         Matrix4 projection = scene.Projection.GetMatrix();
@@ -309,8 +384,50 @@ public static class SceneRenderer
             return;
         }
 
-        using Bitmap flat = FlatShading.Render(scene, area.Width, area.Height);
-        g.DrawImageUnscaled(flat, area.Location);
+        if (scene.ShowAxes)
+            DrawAxisLines(g, ToScreen, scale);
+
+        ViewInfo view = ViewInfo.FromProjection(scene.Projection);
+        bool perspective = view.IsPerspective;
+        Point3D eye = view.Eye;
+
+        Polyhedron model = scene.Model;
+        Point3D center = model.Center();
+        var faces = new List<(PointF[] Points, double Depth, Color Color)>();
+
+        foreach (Face face in model.Faces)
+        {
+            Point3D normal = face.NormalOutward(model.Vertices, center);
+            bool frontFacing = perspective
+                ? FaceCulling.IsFrontFacingFromPoint(face, model.Vertices, center, eye)
+                : FaceCulling.IsFrontFacing(face, model.Vertices, center, scene.ViewDirection);
+            if (!frontFacing)
+                continue;
+
+            PointF?[] projected = face.Indices
+                .Select(i => ToScreen(model.Vertices[i]))
+                .ToArray();
+            if (projected.Any(p => p == null))
+                continue;
+
+            Point3D faceCenter = face.Center(model.Vertices);
+            Color color = FlatLighting.Shade(scene.ObjectColor, normal, faceCenter, scene.LightPosition);
+            double depth = perspective
+                ? (faceCenter - eye).Length
+                : -Point3D.Dot(faceCenter, scene.ViewDirection);
+
+            faces.Add((projected.Select(p => p.Value).ToArray(), depth, color));
+        }
+
+        faces.Sort((a, b) => b.Depth.CompareTo(a.Depth));
+
+        using var outline = new Pen(Color.FromArgb(55, 20, 20, 20), 1.1f) { LineJoin = LineJoin.Round };
+        foreach (var item in faces)
+        {
+            using var brush = new SolidBrush(item.Color);
+            g.FillPolygon(brush, item.Points);
+            g.DrawPolygon(outline, item.Points);
+        }
 
         DrawLightSource(g, scene, ToScreen);
 
@@ -318,10 +435,7 @@ public static class SceneRenderer
             DrawVertexNormals(g, scene, ToScreen);
 
         if (scene.ShowAxes)
-        {
-            DrawAxisLines(g, ToScreen, scale);
             DrawAxisLabels(g, ToScreen, scale);
-        }
     }
 
     private static void DrawLightSource(Graphics g, Scene scene, Func<Point3D, PointF?> toScreen)
